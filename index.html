@@ -2299,6 +2299,31 @@
           link.click();
         },
 
+        normalizeBackflushRecords: function(records) {
+          var list = (records || []).map(function(r, idx) {
+            var copy = Object.assign({}, r);
+            copy._idx = idx;
+            copy.inbound = Number(copy.inbound) || 0;
+            copy.stock = Number(copy.stock) || 0;
+            return copy;
+          });
+          list.sort(function(a, b) {
+            return ((Number(a.time) || 0) - (Number(b.time) || 0)) || (a._idx - b._idx);
+          });
+          var prevMap = {};
+          list.forEach(function(r) {
+            var key = (r.productName || '') + '||' + (r.location || '');
+            if (prevMap[key] === undefined) {
+              r.usage = 0;
+            } else {
+              r.usage = r.stock - (prevMap[key] + r.inbound);
+            }
+            prevMap[key] = r.stock;
+            delete r._idx;
+          });
+          return list;
+        },
+
         fetchData: function() {
           var self = this;
           self.loading = true;
@@ -2307,7 +2332,7 @@
           if (typeof google !== 'undefined' && google.script && google.script.run) {
             google.script.run
               .withSuccessHandler(function(res) {
-                self.allRecords = res.records || [];
+                self.allRecords = self.normalizeBackflushRecords(res.records || []);
                 self.availableMonths = res.availableMonths || [];
                 self.loading = false;
                 self.$nextTick(function() {
@@ -2329,7 +2354,7 @@
               fetch(apiUrl + (apiUrl.indexOf('?') === -1 ? '?action=dashboard' : '&action=dashboard'))
                 .then(function(response) { return response.json(); })
                 .then(function(res) {
-                  self.allRecords = res.records || [];
+                  self.allRecords = self.normalizeBackflushRecords(res.records || []);
                   self.availableMonths = res.availableMonths || [];
                   self.loading = false;
                   self.$nextTick(function() {
