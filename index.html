@@ -1816,7 +1816,10 @@
         },
 
         allInboundRecords: function() {
-          return this.currentPeriodRecords.filter(function(r) { return r.inbound > 0; });
+          return this.currentPeriodRecords
+            .filter(function(r) { return r.inbound > 0; })
+            .slice()
+            .sort(function(a, b) { return b.time - a.time; });
         },
 
         filteredInboundRecords: function() {
@@ -1865,8 +1868,7 @@
             }
             map[name].totalInbound += r.inbound;
             map[name].count += 1;
-            map[name].latestStock = r.stock;
-            if (r.photoUrl) map[name].photoUrl = r.photoUrl;
+            if (r.photoUrl && !map[name].photoUrl) map[name].photoUrl = r.photoUrl;
           });
 
           var list = Object.keys(map).map(function(k) { return map[k]; });
@@ -1916,11 +1918,17 @@
         },
 
         outboundRecords: function() {
-          return this.currentPeriodRecords.filter(function(r) { return r.usage < 0; });
+          return this.currentPeriodRecords
+            .filter(function(r) { return r.usage < 0; })
+            .slice()
+            .sort(function(a, b) { return b.time - a.time; });
         },
 
         reversalRecords: function() {
-          return this.currentPeriodRecords.filter(function(r) { return r.usage > 0; });
+          return this.currentPeriodRecords
+            .filter(function(r) { return r.usage > 0; })
+            .slice()
+            .sort(function(a, b) { return b.time - a.time; });
         },
 
         materialShare: function() {
@@ -1997,6 +2005,8 @@
             this.$nextTick(this.renderStockCharts);
           } else if (newVal === 'inbound_status' && this.inboundViewMode === 'chart') {
             this.$nextTick(this.renderInboundCharts);
+          } else if (newVal === 'sync_history') {
+            this.fetchLaravelSyncLogs();
           } else if (newVal === 'user_admin') {
             this.editUser = { id: this.authUser.id, name: this.authUser.name, password: this.authUser.password };
             this.userSaveSuccess = false;
@@ -2017,11 +2027,6 @@
         },
         matChartType: function() {
           this.triggerInboundChartRender();
-        },
-        currentMenu: function(newVal) {
-          if (newVal === 'sync_history') {
-            this.fetchLaravelSyncLogs();
-          }
         },
         isDark: function() {
           if (this.currentMenu === 'dashboard') {
@@ -2324,6 +2329,17 @@
           return list;
         },
 
+        syncLatestInboundMonth: function() {
+          var latestInbound = this.allInboundRecords[0];
+          if (latestInbound && latestInbound.dateStr) {
+            var parts = latestInbound.dateStr.split(' ')[0].split('-');
+            if (parts.length >= 2) {
+              this.calYear = Number(parts[0]);
+              this.calMonth = Number(parts[1]);
+            }
+          }
+        },
+
         fetchData: function() {
           var self = this;
           self.loading = true;
@@ -2334,6 +2350,7 @@
               .withSuccessHandler(function(res) {
                 self.allRecords = self.normalizeBackflushRecords(res.records || []);
                 self.availableMonths = res.availableMonths || [];
+                self.syncLatestInboundMonth();
                 self.loading = false;
                 self.$nextTick(function() {
                   self.renderAllCharts();
@@ -2356,6 +2373,7 @@
                 .then(function(res) {
                   self.allRecords = self.normalizeBackflushRecords(res.records || []);
                   self.availableMonths = res.availableMonths || [];
+                  self.syncLatestInboundMonth();
                   self.loading = false;
                   self.$nextTick(function() {
                     self.renderAllCharts();
@@ -2412,6 +2430,7 @@
         },
 
         renderAllCharts: function() {
+          if (typeof Chart === 'undefined') return;
           var canvas = document.getElementById('rankingChart');
           if (!canvas) return;
           if (this.rankingChartInstance) this.rankingChartInstance.destroy();
