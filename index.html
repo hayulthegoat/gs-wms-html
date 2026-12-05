@@ -302,6 +302,8 @@
               <option value="Q2">2분기 (4~6월)</option>
               <option value="Q3">3분기 (7~9월)</option>
               <option value="Q4">4분기 (10~12월)</option>
+              <option value="H1">상반기 (1~6월)</option>
+              <option value="H2">하반기 (7~12월)</option>
               <option disabled>──────────</option>
               <option v-for="m in availableMonths" :key="m" :value="m">{{ formatMonth(m) }}</option>
             </select>
@@ -1315,6 +1317,34 @@
       </div>
 
       <!-- =================================================================== -->
+      <!-- [뷰 5-1] 판재 재고 & 수불 리포트 (비즈박스알파·아마란스 10 A4 세로) -->
+      <!-- =================================================================== -->
+      <div v-else-if="currentMenu === 'report'" class="space-y-6">
+        <div :class="isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'" class="rounded-3xl p-6 border shadow-sm space-y-5">
+          <div :class="isDark ? 'border-slate-800' : 'border-slate-100'" class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4">
+            <div>
+              <h2 :class="isDark ? 'text-white' : 'text-slate-900'" class="text-xl font-black flex items-center gap-2">
+                <span>📄</span> 판재 수불 분석 리포트 (기안문서 첨부용 A4 세로)
+              </h2>
+              <p class="text-xs text-slate-400 mt-1">
+                비즈박스알파·아마란스 10 전자결재 및 모바일 앱 열람에 최적화된 A4 세로 3페이지 순수 SVG 보고서입니다.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button @click="downloadHtmlReport" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-sm transition">
+                📥 오프라인 HTML 저장
+              </button>
+              <button @click="printReport" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-sm transition">
+                🖨️ PDF 인쇄 / 새창 열기
+              </button>
+            </div>
+          </div>
+
+          <iframe :src="getVpsReportUrl(false)" class="w-full h-[860px] border border-slate-200 dark:border-slate-700 rounded-xl bg-slate-100"></iframe>
+        </div>
+      </div>
+
+      <!-- =================================================================== -->
       <!-- [뷰 6] 동기화 내역 -->
       <!-- =================================================================== -->
       <div v-else-if="currentMenu === 'sync_history'" class="space-y-6">
@@ -1751,6 +1781,12 @@
           }
           if (p === 'Q4') {
             return this.allRecords.filter(function(r) { return r.month && (r.month.endsWith('-10') || r.month.endsWith('-11') || r.month.endsWith('-12')); });
+          }
+          if (p === 'H1') {
+            return this.allRecords.filter(function(r) { return r.month && (r.month.endsWith('-01') || r.month.endsWith('-02') || r.month.endsWith('-03') || r.month.endsWith('-04') || r.month.endsWith('-05') || r.month.endsWith('-06')); });
+          }
+          if (p === 'H2') {
+            return this.allRecords.filter(function(r) { return r.month && (r.month.endsWith('-07') || r.month.endsWith('-08') || r.month.endsWith('-09') || r.month.endsWith('-10') || r.month.endsWith('-11') || r.month.endsWith('-12')); });
           }
 
           return this.allRecords.filter(function(r) { return r.month === p; });
@@ -2292,16 +2328,33 @@
           e.target.style.display = 'none';
         },
 
+        getVpsReportUrl: function(isDownload) {
+          var p = this.selectedPeriod || 'all';
+          var latestYear = (this.availableMonths && this.availableMonths[0]) ? this.availableMonths[0].split('-')[0] : String(new Date().getFullYear());
+          var type = 'yearly';
+          var period = latestYear;
+          if (/^Q[1-4]$/.test(p)) {
+            type = 'quarterly';
+            period = latestYear + '-' + p;
+          } else if (/^H[12]$/.test(p)) {
+            type = 'halfyearly';
+            period = latestYear + '-' + p;
+          } else if (/^\d{4}-\d{2}$/.test(p)) {
+            type = 'monthly';
+            period = p;
+          }
+          return 'https://app.ar-korea.com/api/wms/reports/render-live?type=' + encodeURIComponent(type) + '&period=' + encodeURIComponent(period) + (isDownload ? '&download=1' : '');
+        },
+
         printReport: function() {
-          window.print();
+          var win = window.open(this.getVpsReportUrl(false), '_blank');
+          if (!win) {
+            window.print();
+          }
         },
 
         downloadHtmlReport: function() {
-          var blob = new Blob([document.documentElement.outerHTML], { type: 'text/html;charset=utf-8;' });
-          var link = document.createElement('a');
-          link.href = URL.createObjectURL(blob);
-          link.download = 'AR_Korea_WMS_' + this.getPeriodLabel().replace(/[\s\/()]/g, '_') + '.html';
-          link.click();
+          window.open(this.getVpsReportUrl(true), '_blank');
         },
 
         normalizeBackflushRecords: function(records) {
