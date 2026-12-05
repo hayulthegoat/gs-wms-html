@@ -1326,10 +1326,10 @@
                   <span>🔄</span> Google Sheet ➔ Laravel DB 증분 동기화 내역
                 </h2>
                 <span :class="laravelConnected ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'" class="px-2.5 py-1 rounded-full text-[11px] font-bold border">
-                  {{ laravelConnected ? '🟢 라라벨 로컬 연결됨' : '🟡 대기 중 (클릭 시 자동연결)' }}
+                  {{ laravelConnected ? '🟢 VPS 서버 연결됨 (app.ar-korea.com)' : '🟡 대기 중 (클릭 시 자동연결)' }}
                 </span>
               </div>
-              <p class="text-xs text-slate-400 mt-1">구글 시트의 최신 실사 데이터를 라라벨 로컬 DB(SQLite)로 실시간 증분 동기화합니다. (Herd / artisan serve 지원)</p>
+              <p class="text-xs text-slate-400 mt-1">구글 시트의 최신 실사 데이터를 운영 VPS(app.ar-korea.com) 라라벨 DB로 실시간 증분 동기화합니다.</p>
             </div>
             <button @click="triggerManualSync" :disabled="syncing"
                     class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold rounded-2xl shadow-lg shadow-blue-500/20 text-xs transition flex items-center gap-2">
@@ -1721,10 +1721,10 @@
         loginError: '',
 
         // GitHub Pages 연동용 구글 웹앱 API URL (검증된 최신 배포 엔드포인트)
-        gasApiUrl: 'https://script.google.com/macros/s/AKfycbwSiDXgP8zbKyWcO3Jt32GyIhX6vufCmz9odFQH3P93dVzdLzIlyh2GroFiO4rMlb3C/exec',
+        gasApiUrl: 'https://script.google.com/macros/s/AKfycbxwpsADb28yapw65Xo3RVZ-ldcTP0ik8TIsBzVuMwjxwCWq3QD-qhiTblWnBj6aj7GC/exec',
 
-        // 라라벨 백엔드 API 연동 URL (Herd & artisan serve 8000 자동 지원)
-        laravelApiUrl: localStorage.getItem('ark_laravel_api_url') || 'http://127.0.0.1:8000/api/wms',
+        // 라라벨 백엔드 API 연동 URL (운영 VPS 기본 고정)
+        laravelApiUrl: 'https://app.ar-korea.com/api/wms',
         laravelConnected: false,
 
         authUser: {
@@ -2676,20 +2676,23 @@
         },
 
         // =========================================================================
-        // 🔄 라라벨 로컬 백엔드 동기화 (HERD / artisan serve)
+        // 🔄 라라벨 운영 VPS 백엔드 동기화 (app.ar-korea.com 1순위)
         // =========================================================================
         fetchLaravelSyncLogs: function() {
           var self = this;
           var endpoints = [
-            self.laravelApiUrl + '/sync-logs',
-            'http://127.0.0.1:8000/api/wms/sync-logs',
-            'https://ar-korea-wms.test/api/wms/sync-logs'
+            'https://app.ar-korea.com/api/wms/sync-logs',
+            'https://ar-korea-wms.test/api/wms/sync-logs',
+            'http://127.0.0.1:8000/api/wms/sync-logs'
           ];
 
           function tryFetch(idx) {
             if (idx >= endpoints.length) return;
             fetch(endpoints[idx])
-              .then(function(res) { return res.json(); })
+              .then(function(res) {
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return res.json();
+              })
               .then(function(json) {
                 if (json && json.success && json.logs && json.logs.length > 0) {
                   self.laravelConnected = true;
@@ -2725,15 +2728,15 @@
           self.syncSuccessMessage = '';
 
           var endpoints = [
-            self.laravelApiUrl + '/sync',
-            'http://127.0.0.1:8000/api/wms/sync',
-            'https://ar-korea-wms.test/api/wms/sync'
+            'https://app.ar-korea.com/api/wms/sync',
+            'https://ar-korea-wms.test/api/wms/sync',
+            'http://127.0.0.1:8000/api/wms/sync'
           ];
 
           function trySync(idx) {
             if (idx >= endpoints.length) {
               self.syncing = false;
-              alert('⚠️ 라라벨 백엔드 서버에 연결할 수 없습니다.\n\n터미널에서 "php artisan serve --port=8000" 또는 Herd가 켜져 있는지 확인해 주세요.');
+              alert('⚠️ 운영 VPS 라라벨 서버(https://app.ar-korea.com)에 연결할 수 없습니다.\n\n서버 상태 및 네트워크 연결을 확인해 주세요.');
               return;
             }
 
@@ -2741,7 +2744,10 @@
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }
             })
-              .then(function(res) { return res.json(); })
+              .then(function(res) {
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return res.json();
+              })
               .then(function(json) {
                 self.syncing = false;
                 if (json && json.success) {
